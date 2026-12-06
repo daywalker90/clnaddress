@@ -41,21 +41,21 @@ pub async fn user_add(
 pub fn parse_user_add_args(
     args: &serde_json::Value,
 ) -> Result<(String, UserMetadata), anyhow::Error> {
-    match args {
-        serde_json::Value::String(s) => Ok((
+    let (user, metadata) = match args {
+        serde_json::Value::String(s) => (
             s.clone(),
             UserMetadata {
                 is_email: None,
                 description: None,
             },
-        )),
-        serde_json::Value::Number(n) => Ok((
+        ),
+        serde_json::Value::Number(n) => (
             n.to_string(),
             UserMetadata {
                 is_email: None,
                 description: None,
             },
-        )),
+        ),
         serde_json::Value::Array(values) => {
             if values.is_empty() {
                 return Err(anyhow!("Empty array input"));
@@ -90,13 +90,13 @@ pub fn parse_user_add_args(
                 None
             };
 
-            Ok((
+            (
                 user_string,
                 UserMetadata {
                     is_email,
                     description,
                 },
-            ))
+            )
         }
         serde_json::Value::Object(map) => {
             let is_email_val = map.get("is_email");
@@ -129,16 +129,34 @@ pub fn parse_user_add_args(
                 _ => return Err(anyhow!("`user` field has invalid type")),
             };
 
-            Ok((
+            (
                 user_string,
                 UserMetadata {
                     is_email,
                     description,
                 },
-            ))
+            )
         }
-        _ => Err(anyhow!("Not a valid input type")),
+        _ => return Err(anyhow!("Not a valid input type")),
+    };
+
+    validate_username(&user)?;
+    Ok((user, metadata))
+}
+
+fn validate_username(user: &str) -> Result<(), anyhow::Error> {
+    if user.is_empty() || user == "." || user == ".." {
+        return Err(anyhow!("Invalid username: `{user}`"));
     }
+    if !user
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '+'))
+    {
+        return Err(anyhow!(
+            "Invalid username `{user}`: only ASCII letters, digits, `-`, `_`, `.`, and `+` are allowed"
+        ));
+    }
+    Ok(())
 }
 
 pub async fn user_del(
