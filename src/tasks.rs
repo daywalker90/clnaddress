@@ -1,4 +1,4 @@
-use std::{path::Path, time::Duration};
+use std::{fmt::Write, path::Path, time::Duration};
 
 use cln_plugin::Plugin;
 use cln_rpc::{ClnRpc, model::requests::WaitanyinvoiceRequest};
@@ -38,8 +38,9 @@ pub async fn zap_receipt_sender(plugin: Plugin<PluginState>) -> Result<(), anyho
                             log::warn!("No preimage found for zap receipt!");
                             continue;
                         };
-                        let zap_receipt = nip57::ZapReceipt::new(bolt11, &zap_request)
-                            .preimage(serde_json::to_string(&preimage)?);
+                        let preimage_hex = bytes_to_hex(&<[u8; 32]>::from(preimage));
+                        let zap_receipt =
+                            nip57::ZapReceipt::new(bolt11, &zap_request).preimage(preimage_hex);
 
                         let zap_receipt = match zap_receipt.finalize_async(&keys).await {
                             Ok(o) => o,
@@ -107,4 +108,12 @@ pub async fn save_payindex(path: &Path, payindex: u64) -> Result<(), anyhow::Err
     )
     .await?;
     Ok(())
+}
+
+fn bytes_to_hex(bytes: &[u8]) -> String {
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        let _ = write!(&mut s, "{b:02x}");
+    }
+    s
 }
