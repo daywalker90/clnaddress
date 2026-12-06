@@ -58,6 +58,9 @@ pub fn parse_user_add_args(
             if values.is_empty() {
                 return Err(anyhow!("Empty array input"));
             }
+            if values.len() > 3 {
+                return Err(anyhow!("Too many arguments"));
+            }
 
             let user_val = values.first().ok_or_else(|| anyhow!("Empty array input"))?;
             let user_string = match user_val {
@@ -68,24 +71,18 @@ pub fn parse_user_add_args(
 
             let is_email_val = values.get(1);
             log::debug!("{is_email_val:?}");
-            let is_email = if let Some(val) = is_email_val {
-                match val {
-                    serde_json::Value::Bool(b) => Some(*b),
-                    serde_json::Value::String(s) => Some(s.parse()?),
-                    _ => return Err(anyhow!("`is_email` has invalid type")),
-                }
-            } else {
-                None
+            let is_email = match is_email_val {
+                None | Some(serde_json::Value::Null) => None,
+                Some(serde_json::Value::Bool(b)) => Some(*b),
+                Some(serde_json::Value::String(s)) => Some(s.parse()?),
+                Some(_) => return Err(anyhow!("`is_email` has invalid type")),
             };
             let description_val = values.get(2);
-            let description = if let Some(desc) = description_val {
-                match desc {
-                    serde_json::Value::Number(number) => Some(number.to_string()),
-                    serde_json::Value::String(s) => Some(s.to_owned()),
-                    _ => return Err(anyhow!("`description` has invalid type")),
-                }
-            } else {
-                None
+            let description = match description_val {
+                None | Some(serde_json::Value::Null) => None,
+                Some(serde_json::Value::Number(number)) => Some(number.to_string()),
+                Some(serde_json::Value::String(s)) => Some(s.to_owned()),
+                Some(_) => return Err(anyhow!("`description` has invalid type")),
             };
 
             (
@@ -97,25 +94,22 @@ pub fn parse_user_add_args(
             )
         }
         serde_json::Value::Object(map) => {
-            let is_email_val = map.get("is_email");
-            let is_email = if let Some(val) = is_email_val {
-                match val {
-                    serde_json::Value::Bool(b) => Some(*b),
-                    serde_json::Value::String(s) => Some(s.parse()?),
-                    _ => return Err(anyhow!("`is_email` has invalid type")),
+            for key in map.keys() {
+                if !matches!(key.as_str(), "user" | "is_email" | "description") {
+                    return Err(anyhow!("Unknown parameter `{key}`"));
                 }
-            } else {
-                None
+            }
+            let is_email = match map.get("is_email") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(serde_json::Value::Bool(b)) => Some(*b),
+                Some(serde_json::Value::String(s)) => Some(s.parse()?),
+                Some(_) => return Err(anyhow!("`is_email` has invalid type")),
             };
-            let description_val = map.get("description");
-            let description = if let Some(desc) = description_val {
-                match desc {
-                    serde_json::Value::Number(number) => Some(number.to_string()),
-                    serde_json::Value::String(s) => Some(s.to_owned()),
-                    _ => return Err(anyhow!("`description` has invalid type")),
-                }
-            } else {
-                None
+            let description = match map.get("description") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(serde_json::Value::Number(number)) => Some(number.to_string()),
+                Some(serde_json::Value::String(s)) => Some(s.to_owned()),
+                Some(_) => return Err(anyhow!("`description` has invalid type")),
             };
 
             let user_val = map
@@ -164,6 +158,9 @@ pub async fn user_del(
     let user = match args {
         serde_json::Value::String(s) => s,
         serde_json::Value::Array(values) => {
+            if values.len() > 1 {
+                return Err(anyhow!("Too many arguments"));
+            }
             let user_val = values.first().ok_or_else(|| anyhow!("Empty array input"))?;
             match user_val {
                 serde_json::Value::Number(number) => number.to_string(),
@@ -172,6 +169,11 @@ pub async fn user_del(
             }
         }
         serde_json::Value::Object(map) => {
+            for key in map.keys() {
+                if key != "user" {
+                    return Err(anyhow!("Unknown parameter `{key}`"));
+                }
+            }
             let user_val = map
                 .get("user")
                 .ok_or_else(|| anyhow!("`user` field not found in object"))?;
@@ -216,23 +218,34 @@ pub async fn user_list(
     let user = match args {
         serde_json::Value::String(s) => Some(s),
         serde_json::Value::Array(values) => {
+            if values.len() > 1 {
+                return Err(anyhow!("Too many arguments"));
+            }
             if values.is_empty() {
                 None
             } else {
                 let user_val = values.first().ok_or_else(|| anyhow!("Empty array input"))?;
                 match user_val {
+                    serde_json::Value::Null => None,
                     serde_json::Value::Number(number) => Some(number.to_string()),
                     serde_json::Value::String(s) => Some(s.to_owned()),
                     _ => return Err(anyhow!("Array user element has invalid type")),
                 }
             }
         }
-        serde_json::Value::Object(map) => match map.get("user") {
-            None | Some(serde_json::Value::Null) => None,
-            Some(serde_json::Value::Number(number)) => Some(number.to_string()),
-            Some(serde_json::Value::String(s)) => Some(s.to_owned()),
-            Some(_) => return Err(anyhow!("`user` field has invalid type")),
-        },
+        serde_json::Value::Object(map) => {
+            for key in map.keys() {
+                if key != "user" {
+                    return Err(anyhow!("Unknown parameter `{key}`"));
+                }
+            }
+            match map.get("user") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(serde_json::Value::Number(number)) => Some(number.to_string()),
+                Some(serde_json::Value::String(s)) => Some(s.to_owned()),
+                Some(_) => return Err(anyhow!("`user` field has invalid type")),
+            }
+        }
         serde_json::Value::Number(n) => Some(n.to_string()),
         serde_json::Value::Null => None,
         _ => return Err(anyhow!("Not a valid input type")),
