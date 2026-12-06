@@ -207,7 +207,7 @@ async fn read_plugin_config_files(state: &mut PluginState) -> Result<(), anyhow:
         },
     }
     match fs::read_to_string(state.plugin_dir.join(CLNADDRESS_PAYINDEX_FILENAME)).await {
-        Ok(content) => state.payindex = serde_json::from_str(&content)?,
+        Ok(content) => state.payindex = Some(serde_json::from_str(&content)?),
         Err(e) => match e.kind() {
             std::io::ErrorKind::NotFound => (),
             _ => log::warn!("Could not read {CLNADDRESS_PAYINDEX_FILENAME} file: {e}"),
