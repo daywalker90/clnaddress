@@ -126,6 +126,7 @@ pub async fn zap_receipt_sender(plugin: Plugin<PluginState>) -> Result<(), anyho
                         }
                         if client.relays().await.is_empty() {
                             log::warn!("No relays included in zap request!");
+                            continue;
                         }
                         tokio::task::spawn(async move {
                             client.connect().and_wait(Duration::from_secs(10)).await;
