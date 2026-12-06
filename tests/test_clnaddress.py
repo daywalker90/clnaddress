@@ -24,6 +24,7 @@ from nostr_sdk import (
     ReqTarget,
     Tag,
 )
+from pyln.client import RpcError
 from pyln.testing.fixtures import *
 from pyln.testing.utils import TIMEOUT, wait_for
 from util import get_plugin  # noqa: F401
@@ -312,6 +313,68 @@ def test_nostr_key_migration(node_factory, get_plugin):  # noqa: F811
     response = requests.get(f"http://{url}/lnurlp")
     assert response.status_code == 200
     assert response.json()["nostrPubkey"] == zapper_keys.public_key().to_hex()
+
+    # An invalid legacy key must fail without clobbering the migrated key file.
+    l1.rpc.call("plugin", {"subcommand": "stop", "plugin": str(get_plugin)})
+    with pytest.raises(RpcError):
+        l1.rpc.call(
+            "plugin",
+            {
+                "subcommand": "start",
+                "plugin": str(get_plugin),
+                "clnaddress-listen": url,
+                "clnaddress-base-url": f"http://{url}/",
+                "clnaddress-nostr-privkey": "not-a-valid-key",
+            },
+        )
+    assert key_file.read_text().strip() == zapper_keys.secret_key().to_hex()
+
+
+def test_user_management(node_factory, get_plugin):  # noqa: F811
+    port = node_factory.get_unused_port()
+    url = f"localhost:{port}"
+    l1 = node_factory.get_node(
+        options={
+            "log-level": "debug",
+            "plugin": get_plugin,
+            "clnaddress-listen": url,
+            "clnaddress-base-url": f"http://{url}/",
+        }
+    )
+    wait_for(lambda: l1.daemon.is_in_log("Starting lnurlp server."))
+
+    assert l1.rpc.call("clnaddress-listuser", []) == []
+    assert l1.rpc.call("clnaddress-listuser", {}) == []
+
+    l1.rpc.call("clnaddress-adduser", ["alice", False, "hi"])
+    l1.rpc.call("clnaddress-adduser", ["bob", None, "from bob"])
+
+    all_list = l1.rpc.call("clnaddress-listuser", [])
+    all_dict = l1.rpc.call("clnaddress-listuser", {})
+    assert {u["user"] for u in all_list} == {"alice", "bob"}
+    assert {u["user"] for u in all_dict} == {"alice", "bob"}
+
+    assert l1.rpc.call("clnaddress-listuser", ["alice"]) == [
+        {"user": "alice", "is_email": False, "description": "hi"}
+    ]
+    assert l1.rpc.call("clnaddress-listuser", {"user": "bob"}) == [
+        {"user": "bob", "description": "from bob"}
+    ]
+
+    # Case-sensitive lookup and unknown user / unknown parameter errors.
+    with pytest.raises(RpcError):
+        l1.rpc.call("clnaddress-listuser", ["Alice"])
+    with pytest.raises(RpcError):
+        l1.rpc.call("clnaddress-listuser", {"unknown": "alice"})
+
+    # Invalid usernames and unknown/excess arguments are rejected.
+    for bad_user in ["", ".", "..", "foo:bar", "a/b", "a?b"]:
+        with pytest.raises(RpcError):
+            l1.rpc.call("clnaddress-adduser", [bad_user])
+    with pytest.raises(RpcError):
+        l1.rpc.call("clnaddress-adduser", {"user": "carol", "is-email": True})
+    with pytest.raises(RpcError):
+        l1.rpc.call("clnaddress-adduser", ["carol", False, "desc", "extra"])
 
 
 @pytest.mark.asyncio
