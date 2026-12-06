@@ -15,6 +15,7 @@ pub async fn zap_receipt_sender(plugin: Plugin<PluginState>) -> Result<(), anyho
     let mut rpc = ClnRpc::new(&plugin.state().rpc_path).await?;
     let keys = plugin.state().nostr_zapper_keys.clone().unwrap();
     let mut lastpay_index = plugin.state().payindex;
+    let mut backoff = Duration::from_secs(1);
     log::debug!("lastpay_index: {lastpay_index}");
     loop {
         match rpc
@@ -25,6 +26,7 @@ pub async fn zap_receipt_sender(plugin: Plugin<PluginState>) -> Result<(), anyho
             .await
         {
             Ok(o) => {
+                backoff = Duration::from_secs(1);
                 log::debug!("{o:?}");
                 lastpay_index = o.pay_index.unwrap_or(lastpay_index + 1);
                 save_payindex(&plugin.state().plugin_dir, lastpay_index).await?;
@@ -115,6 +117,14 @@ pub async fn zap_receipt_sender(plugin: Plugin<PluginState>) -> Result<(), anyho
             }
             Err(e) => {
                 log::warn!("Err waiting on invoices: {e}");
+                tokio::time::sleep(backoff).await;
+                backoff = (backoff * 2).min(Duration::from_secs(30));
+                match ClnRpc::new(&plugin.state().rpc_path).await {
+                    Ok(new_rpc) => rpc = new_rpc,
+                    Err(reconnect_err) => {
+                        log::warn!("Failed to reconnect to CLN RPC: {reconnect_err}");
+                    }
+                }
             }
         }
     }
