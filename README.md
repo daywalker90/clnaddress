@@ -59,7 +59,7 @@ Note: Release binaries are built using ``cross`` and the ``optimized`` profile.
 - ``clnaddress-min-receivable``: Minimum receivable amount in msat, defaults to ``0`` (any amount allowed)
 - ``clnaddress-max-receivable``: Maximum receivable amount in msat, defaults to ``100000000000``
 - ``clnaddress-description``: Description shown in wallets, defaults to ``Thank you :)``
-- ``clnaddress-listen``: Listen address for the LNURL web server. Use ``[::]`` to bind to everything. Defaults to ``localhost:9797``
+- ``clnaddress-listen``: Listen address for the LNURL web server. Use ``[::]:9797`` to bind to everything. Defaults to ``localhost:9797``
 - ``clnaddress-base-url``: Base URL of you lnaddress service, e.g. ``https://sub.domaster.org/path/``, no default and must be set
 - ``clnaddress-nostr-privkey``: Nostr private key for signing zap receipts, no default and optional, but required for zap support. It is recommended to create another key for this and not use your usual nostr key. Deprecated: on startup the key is automatically stored in a file (``<lightning_dir>/clnaddress/nostr-secret-key``) with ``chmod 600`` permissions, so you can remove this option and the plugin keeps reading the key from the file.
 - ``clnaddress-nostr-privkey-file``: Path to a file containing the Nostr private key for signing zap receipts (preferred over ``clnaddress-nostr-privkey``). Use this to avoid exposing the key in your config file and via ``listconfigs``. Restrict permissions on the file, e.g. ``chmod 600``. When both options are set, the file takes precedence and ``clnaddress-nostr-privkey`` is ignored.
