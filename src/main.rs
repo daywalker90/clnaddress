@@ -52,7 +52,7 @@ const OPT_CLNADDRESS_LISTEN: DefaultStringConfigOption = ConfigOption::new_str_w
 );
 const OPT_CLNADDRESS_BASE_URL: StringConfigOption = ConfigOption::new_str_no_default(
     "clnaddress-base-url",
-    "Base URL of you lnaddress service, e.g. https://sub.domain.org/path/",
+    "Base URL of your lnaddress service, e.g. https://sub.domain.org/path/",
 );
 const OPT_CLNADDRESS_NOSTR_PRIVKEY: StringConfigOption = ConfigOption::new_str_no_default(
     "clnaddress-nostr-privkey",
