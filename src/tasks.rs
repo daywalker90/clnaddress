@@ -32,6 +32,9 @@ pub async fn zap_receipt_sender(plugin: Plugin<PluginState>) -> Result<(), anyho
                 save_payindex(&plugin.state().plugin_dir, lastpay_index).await?;
                 if let Some(desc) = o.description {
                     if let Ok(zap_request) = Event::from_json(desc.as_bytes()) {
+                        if zap_request.kind != Kind::ZapRequest || zap_request.verify().is_err() {
+                            continue;
+                        }
                         let Some(bolt11) = o.bolt11 else {
                             log::warn!("No bolt11 found for zap receipt!");
                             continue;
