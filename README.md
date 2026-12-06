@@ -52,7 +52,7 @@ cargo build --release
 
 After that the binary will be here: ``target/release/clnaddress``
 
-Note: Release binaries are built using ``cross`` and the ``optimized`` profile.
+Note: The release workflow builds binaries with the ``optimized`` profile (``cargo build --profile optimized --locked --target <target>``). It combines macOS universal binaries with ``lipo``.
 
 
 # Options
