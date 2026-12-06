@@ -73,6 +73,16 @@ pub async fn get_invoice(
     )
     .map_err(axum::response::IntoResponse::into_response)?;
 
+    if let Some(axum::extract::Path(user)) = &maybe_user {
+        if !state.users.lock().contains_key(user) {
+            return Err((
+                StatusCode::OK,
+                lnurl_error(&format!("User `{user}` not found!")),
+            )
+                .into_response());
+        }
+    }
+
     let description =
         match &params.nostr {
             Some(d) => {
