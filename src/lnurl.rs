@@ -26,15 +26,11 @@ pub async fn get_lnurlp_config(
     if let Some(axum::extract::Path(user)) = maybe_user {
         let metadata = generate_user_metadata(&state, &user)
             .map_err(|e| (StatusCode::OK, lnurl_error(&e.to_string())).into_response())?;
+        let callback = build_callback_url(&state.base_url, Some(&user))
+            .map_err(|e| (StatusCode::OK, lnurl_error(&e.to_string())).into_response())?;
 
         Ok(Json(LnurlpConfig {
-            callback: state
-                .base_url
-                .join("invoice/")
-                .unwrap()
-                .join(&user)
-                .unwrap()
-                .to_string(),
+            callback,
             max_sendable: state.max_sendable_msat,
             min_sendable: state.min_sendable_msat,
             metadata: serde_json::to_string(&metadata).unwrap(),
@@ -44,8 +40,10 @@ pub async fn get_lnurlp_config(
             nostr_pubkey: state.nostr_zapper_keys.map(|p| p.public_key().to_hex()),
         }))
     } else {
+        let callback = build_callback_url(&state.base_url, None)
+            .map_err(|e| (StatusCode::OK, lnurl_error(&e.to_string())).into_response())?;
         Ok(Json(LnurlpConfig {
-            callback: state.base_url.join("invoice").unwrap().to_string(),
+            callback,
             max_sendable: state.max_sendable_msat,
             min_sendable: state.min_sendable_msat,
             metadata: serde_json::to_string(&vec![vec![
@@ -59,6 +57,21 @@ pub async fn get_lnurlp_config(
             nostr_pubkey: state.nostr_zapper_keys.map(|p| p.public_key().to_hex()),
         }))
     }
+}
+
+fn build_callback_url(base_url: &url::Url, user: Option<&str>) -> Result<String, anyhow::Error> {
+    let mut url = base_url.clone();
+    {
+        let mut segments = url
+            .path_segments_mut()
+            .map_err(|()| anyhow!("Base URL cannot be a base"))?;
+        segments.pop_if_empty();
+        segments.push("invoice");
+        if let Some(u) = user {
+            segments.push(u);
+        }
+    }
+    Ok(url.to_string())
 }
 
 pub async fn get_invoice(
