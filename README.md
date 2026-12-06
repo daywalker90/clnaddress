@@ -93,8 +93,8 @@ location /lnurl/ {
 ```
 To support all ln-address users you add another location like this:
 ```
-location ~* ^/\.well-known/lnurlp/([^/]+) {
-        proxy_pass http://localhost:9797$request_uri;
+location ~* ^/\.well-known/lnurlp/([^/]+)$ {
+        proxy_pass http://localhost:9797;
         add_header 'Access-Control-Allow-Origin' '*';
 }
 ```
