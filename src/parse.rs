@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    io::Write,
     net::{SocketAddr, ToSocketAddrs},
     path::{Path, PathBuf},
     sync::Arc,
@@ -107,7 +108,7 @@ fn resolve_nostr_zapper_keys(
 ) -> Result<Option<nostr::key::Keys>, anyhow::Error> {
     let default_key_file = plugin_dir.join(NOSTR_SECRET_KEY_FILENAME);
 
-    let key = match privkey_file {
+    let (keys, should_migrate_key) = match privkey_file {
         Some(path) => {
             let Some(privkey) = read_key_file(Path::new(&path))? else {
                 return Err(anyhow!(
@@ -124,22 +125,17 @@ fn resolve_nostr_zapper_keys(
                     OPT_CLNADDRESS_NOSTR_PRIVKEY.name()
                 );
             }
-            privkey
+            (nostr::key::Keys::parse(&privkey)?, None)
         }
         None => match legacy_privkey {
             Some(privkey) => {
-                log::warn!(
-                    "`{}` is deprecated, migrating the nostr private key to {}. You can now remove `{}` from your config, it will be read from the file automatically.",
-                    OPT_CLNADDRESS_NOSTR_PRIVKEY.name(),
-                    default_key_file.display(),
-                    OPT_CLNADDRESS_NOSTR_PRIVKEY.name()
-                );
-                write_key_file(&default_key_file, &privkey)?;
-                privkey
+                let trimmed = privkey.trim().to_owned();
+                let keys = nostr::key::Keys::parse(&trimmed)?;
+                (keys, Some(trimmed))
             }
             None => {
                 if let Some(privkey) = read_key_file(&default_key_file)? {
-                    privkey
+                    (nostr::key::Keys::parse(&privkey)?, None)
                 } else {
                     return Ok(None);
                 }
@@ -147,7 +143,17 @@ fn resolve_nostr_zapper_keys(
         },
     };
 
-    Ok(Some(nostr::key::Keys::parse(&key)?))
+    if let Some(privkey) = should_migrate_key {
+        log::warn!(
+            "`{}` is deprecated, migrating the nostr private key to {}. You can now remove `{}` from your config, it will be read from the file automatically.",
+            OPT_CLNADDRESS_NOSTR_PRIVKEY.name(),
+            default_key_file.display(),
+            OPT_CLNADDRESS_NOSTR_PRIVKEY.name()
+        );
+        write_key_file(&default_key_file, &privkey)?;
+    }
+
+    Ok(Some(keys))
 }
 
 fn read_key_file(path: &Path) -> Result<Option<String>, anyhow::Error> {
@@ -162,11 +168,19 @@ fn write_key_file(path: &Path, privkey: &str) -> Result<(), anyhow::Error> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(path, privkey.as_bytes())?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
     }
+    file.write_all(privkey.as_bytes())?;
     Ok(())
 }
