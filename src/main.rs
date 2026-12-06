@@ -124,7 +124,11 @@ async fn run() -> anyhow::Result<()> {
         }
     };
 
-    read_plugin_config_files(&mut state).await?;
+    if let Err(e) = read_plugin_config_files(&mut state).await {
+        return configured_plugin
+            .disable(&format!("Error reading plugin config files: {e}"))
+            .await;
+    }
 
     let lnaddress_router = Router::new()
         .route("/lnurlp", get(get_lnurlp_config))
@@ -192,26 +196,16 @@ fn log_error(error: &str) {
 }
 
 async fn read_plugin_config_files(state: &mut PluginState) -> Result<(), anyhow::Error> {
-    match fs::create_dir_all(&state.plugin_dir).await {
-        Ok(()) => (),
-        Err(e) => match e.kind() {
-            std::io::ErrorKind::AlreadyExists => (),
-            _ => log::warn!("Error creating directory: {e}"),
-        },
-    }
+    fs::create_dir_all(&state.plugin_dir).await?;
     match fs::read_to_string(state.plugin_dir.join(CLNADDRESS_USERS_FILENAME)).await {
         Ok(content) => *state.users.lock() = serde_json::from_str(&content)?,
-        Err(e) => match e.kind() {
-            std::io::ErrorKind::NotFound => (),
-            _ => log::warn!("Could not read {CLNADDRESS_USERS_FILENAME} file: {e}"),
-        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+        Err(e) => return Err(e.into()),
     }
     match fs::read_to_string(state.plugin_dir.join(CLNADDRESS_PAYINDEX_FILENAME)).await {
         Ok(content) => state.payindex = Some(serde_json::from_str(&content)?),
-        Err(e) => match e.kind() {
-            std::io::ErrorKind::NotFound => (),
-            _ => log::warn!("Could not read {CLNADDRESS_PAYINDEX_FILENAME} file: {e}"),
-        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+        Err(e) => return Err(e.into()),
     }
     Ok(())
 }
