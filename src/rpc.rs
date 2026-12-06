@@ -1,9 +1,8 @@
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, fs, path::Path};
 
 use anyhow::anyhow;
 use cln_plugin::Plugin;
 use serde_json::json;
-use tokio::fs;
 
 use crate::{CLNADDRESS_USERS_FILENAME, PluginState, structs::UserMetadata};
 
@@ -11,17 +10,16 @@ pub async fn user_add(
     plugin: Plugin<PluginState>,
     args: serde_json::Value,
 ) -> Result<serde_json::Value, anyhow::Error> {
-    let result;
-    let user;
-    let metadata;
-    let users_clone;
-    {
+    let (user, metadata) = parse_user_add_args(&args)?;
+    let result = {
         let mut users = plugin.state().users.lock();
-        (user, metadata) = parse_user_add_args(&args)?;
-        result = users.insert(user.clone(), metadata.clone());
-        users_clone = users.clone();
-    }
-    save_users(&plugin.state().plugin_dir, users_clone).await?;
+        let mut updated_users = users.clone();
+        let result = updated_users.insert(user.clone(), metadata.clone());
+        save_users(&plugin.state().plugin_dir, &updated_users)?;
+        *users = updated_users;
+        result
+    };
+
     let mut mode = if let Some(_res) = result {
         json!({"mode":"updated"})
     } else {
@@ -163,52 +161,51 @@ pub async fn user_del(
     plugin: Plugin<PluginState>,
     args: serde_json::Value,
 ) -> Result<serde_json::Value, anyhow::Error> {
-    let result;
-    let user;
-    let users_clone;
-    {
+    let user = match args {
+        serde_json::Value::String(s) => s,
+        serde_json::Value::Array(values) => {
+            let user_val = values.first().ok_or_else(|| anyhow!("Empty array input"))?;
+            match user_val {
+                serde_json::Value::Number(number) => number.to_string(),
+                serde_json::Value::String(s) => s.to_owned(),
+                _ => return Err(anyhow!("Array user element has invalid type")),
+            }
+        }
+        serde_json::Value::Object(map) => {
+            let user_val = map
+                .get("user")
+                .ok_or_else(|| anyhow!("`user` field not found in object"))?;
+            match user_val {
+                serde_json::Value::Number(number) => number.to_string(),
+                serde_json::Value::String(s) => s.to_owned(),
+                _ => return Err(anyhow!("`user` field has invalid type")),
+            }
+        }
+        serde_json::Value::Number(n) => n.to_string(),
+        _ => return Err(anyhow!("Not a valid input type")),
+    };
+
+    let res = {
         let mut users = plugin.state().users.lock();
-        user = match args {
-            serde_json::Value::String(s) => s,
-            serde_json::Value::Array(values) => {
-                let user_val = values.first().ok_or_else(|| anyhow!("Empty array input"))?;
-                match user_val {
-                    serde_json::Value::Number(number) => number.to_string(),
-                    serde_json::Value::String(s) => s.to_owned(),
-                    _ => return Err(anyhow!("Array user element has invalid type")),
-                }
-            }
-            serde_json::Value::Object(map) => {
-                let user_val = map
-                    .get("user")
-                    .ok_or_else(|| anyhow!("`user` field not found in object"))?;
-                match user_val {
-                    serde_json::Value::Number(number) => number.to_string(),
-                    serde_json::Value::String(s) => s.to_owned(),
-                    _ => return Err(anyhow!("`user` field has invalid type")),
-                }
-            }
-            serde_json::Value::Number(n) => n.to_string(),
-            _ => return Err(anyhow!("Not a valid input type")),
+        let mut updated_users = users.clone();
+        let Some(res) = updated_users.remove(&user) else {
+            return Err(anyhow!("User not found"));
         };
-        result = users.remove(&user);
-        users_clone = users.clone();
-    }
-    if let Some(res) = result {
-        save_users(&plugin.state().plugin_dir, users_clone).await?;
-        let mut mode = json!({"mode":"deleted"});
+        save_users(&plugin.state().plugin_dir, &updated_users)?;
+        *users = updated_users;
+        res
+    };
 
-        mode.as_object_mut()
-            .unwrap()
-            .extend(json!({"user":user}).as_object().unwrap().clone());
-        mode.as_object_mut()
-            .unwrap()
-            .extend(json!(res).as_object().unwrap().clone());
+    let mut mode = json!({"mode":"deleted"});
 
-        Ok(mode)
-    } else {
-        Err(anyhow!("User not found"))
-    }
+    mode.as_object_mut()
+        .unwrap()
+        .extend(json!({"user":user}).as_object().unwrap().clone());
+    mode.as_object_mut()
+        .unwrap()
+        .extend(json!(res).as_object().unwrap().clone());
+
+    Ok(mode)
 }
 
 pub async fn user_list(
@@ -266,20 +263,10 @@ pub async fn user_list(
     Ok(serde_json::Value::Array(array))
 }
 
-pub async fn save_users(
-    path: &Path,
-    users: HashMap<String, UserMetadata>,
-) -> Result<(), anyhow::Error> {
-    let serialized = serde_json::to_string(&users)?;
-    fs::write(
-        path.join(format!("{CLNADDRESS_USERS_FILENAME}.tmp")),
-        serialized,
-    )
-    .await?;
-    fs::rename(
-        path.join(format!("{CLNADDRESS_USERS_FILENAME}.tmp")),
-        path.join(CLNADDRESS_USERS_FILENAME),
-    )
-    .await?;
+pub fn save_users(path: &Path, users: &HashMap<String, UserMetadata>) -> Result<(), anyhow::Error> {
+    let serialized = serde_json::to_string(users)?;
+    let tmp_path = path.join(format!("{CLNADDRESS_USERS_FILENAME}.tmp"));
+    fs::write(&tmp_path, serialized)?;
+    fs::rename(&tmp_path, path.join(CLNADDRESS_USERS_FILENAME))?;
     Ok(())
 }
