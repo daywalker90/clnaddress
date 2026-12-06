@@ -352,28 +352,58 @@ async def test_nostr(nostr_relay, node_factory, get_plugin):  # noqa: F811
     zap_request = build_zap_request(
         client_keys,
         receiver_keys.public_key(),
-        [str(relay_url)],
+        ["not-a-valid-relay", str(relay_url)],
         nostr_key=nostr_pubkey,
         amount_msats=2100,
     )
-    LOGGER.info(f"python_zap_request:{zap_request.as_json()}")
+    # Use differently ordered JSON keys to verify raw nostr JSON is preserved verbatim.
+    raw_zap_json = json.dumps(json.loads(zap_request.as_json()), sort_keys=True)
+    LOGGER.info(f"python_zap_request:{raw_zap_json}")
+
+    # Nonexistent user must be rejected even with a valid zap request.
+    bad_user_resp = requests.get(  # noqa: ASYNC210
+        f"http://{url}/invoice/nonexistent_user",
+        params={"amount": 2100, "nostr": raw_zap_json},
+    )
+    assert bad_user_resp.status_code == 200
+    assert bad_user_resp.json()["status"] == "ERROR"
+
+    # Malformed amount tag must be rejected instead of silently ignored.
+    bad_amount_event = (
+        EventBuilder(Kind(9734), "")
+        .tags(
+            [
+                Tag.public_key(receiver_keys.public_key()),
+                Tag.custom("relays", [str(relay_url)]),
+                Tag.custom("amount", ["not-a-number"]),
+            ]
+        )
+        .finalize(client_keys)
+    )
+    bad_amount_resp = requests.get(  # noqa: ASYNC210
+        callback, params={"amount": 2100, "nostr": bad_amount_event.as_json()}
+    )
+    assert bad_amount_resp.status_code == 200
+    assert bad_amount_resp.json()["status"] == "ERROR"
+
     response_invoice = requests.get(  # noqa: ASYNC210
-        callback, params={"amount": 2100, "nostr": zap_request.as_json()}
+        callback, params={"amount": 2100, "nostr": raw_zap_json}
     )
     assert response_invoice.status_code == 200
     assert "pr" in response_invoice.json()
     invstring = response_invoice.json()["pr"]
     l1.rpc.call("xpay", {"invstring": invstring})
-    invoice = l2.rpc.call("listinvoices", {"invstring": invstring})["invoices"][0]
-    assert invoice["status"] == "paid"
-    assert invoice["amount_received_msat"] == 2100
-    assert json.loads(invoice["description"]) == json.loads(zap_request.as_json())
-    invoice = l2.rpc.call("decode", [response_invoice.json()["pr"]])
+    paid_invoice = l2.rpc.call("listinvoices", {"invstring": invstring})["invoices"][0]
+    assert paid_invoice["status"] == "paid"
+    assert paid_invoice["amount_received_msat"] == 2100
+    assert paid_invoice["description"] == raw_zap_json
+    payment_preimage = paid_invoice["payment_preimage"]
+    decoded_invoice = l2.rpc.call("decode", [invstring])
     assert (
-        invoice["description_hash"]
-        == hashlib.sha256(zap_request.as_json().encode()).hexdigest()
+        decoded_invoice["description_hash"]
+        == hashlib.sha256(raw_zap_json.encode()).hexdigest()
     )
-    assert invoice["amount_msat"] == 2100
+    assert decoded_invoice["amount_msat"] == 2100
 
     nostr_client = Client()
     await nostr_client.add_relay(relay_url)
@@ -381,16 +411,26 @@ async def test_nostr(nostr_relay, node_factory, get_plugin):  # noqa: F811
 
     zap_filter = Filter().kind(Kind(9735))
     req_target = ReqTarget.auto([zap_filter])
-    events = await nostr_client.fetch_events(req_target, timeout=timedelta(seconds=10))
-    assert len(events) > 0, "No zap receipts found"
+    events = []
+    deadline = asyncio.get_running_loop().time() + TIMEOUT
+    while not events and asyncio.get_running_loop().time() < deadline:
+        events = await nostr_client.fetch_events(
+            req_target, timeout=timedelta(seconds=2)
+        )
+        if not events:
+            await asyncio.sleep(0.2)
+    assert len(events) == 1, f"Expected 1 zap receipt, found {len(events)}"
+    assert events[0].verify()
     zap_receipt = json.loads(events[0].as_json())
     LOGGER.info(zap_receipt)
-    description_found = False
-    for tag in zap_receipt["tags"]:
-        if tag[0] == "description":
-            description_found = True
-            assert json.loads(tag[1]) == json.loads(zap_request.as_json())
-    assert description_found
+    assert zap_receipt["pubkey"] == nostr_pubkey
+    tags_by_key = {tag[0]: tag[1:] for tag in zap_receipt["tags"]}
+    assert tags_by_key["description"] == [raw_zap_json]
+    assert tags_by_key["bolt11"] == [invstring]
+    assert tags_by_key["preimage"] == [payment_preimage]
+    assert len(tags_by_key["preimage"][0]) == 64
+    assert tags_by_key["p"] == [receiver_keys.public_key().to_hex()]
+    assert tags_by_key["P"] == [client_keys.public_key().to_hex()]
 
 
 def build_zap_request(
