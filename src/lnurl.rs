@@ -96,17 +96,14 @@ pub async fn get_invoice(
                 zap_request
                     .verify()
                     .map_err(|e| (StatusCode::OK, lnurl_error(&e.to_string())).into_response())?;
-                let zap_request_json = zap_request
-                    .try_as_json()
-                    .map_err(|e| (StatusCode::OK, lnurl_error(&e.to_string())).into_response())?;
-                log::debug!("zap_request: {zap_request_json}");
+                log::debug!("zap_request: {d}");
                 verify_zap_request(
                     &zap_request,
                     params.amount,
                     &state.nostr_zapper_keys.unwrap(),
                 )
                 .map_err(|e| (StatusCode::OK, lnurl_error(&e.to_string())).into_response())?;
-                zap_request_json
+                d.clone()
             }
             None => {
                 if let Some(user) = maybe_user {

@@ -3,8 +3,8 @@ use std::{fmt::Write, path::Path, time::Duration};
 use cln_plugin::Plugin;
 use cln_rpc::{ClnRpc, model::requests::WaitanyinvoiceRequest};
 use nostr::{
-    event::{Event, FinalizeEventAsync},
-    nips::nip57::{self, Nip57Tag},
+    event::{Event, EventBuilder, FinalizeEventAsync, Kind, Tag},
+    nips::nip57::Nip57Tag,
 };
 use nostr_sdk::{authenticator::SignerAuthenticator, client::Client};
 use tokio::fs;
@@ -39,10 +39,25 @@ pub async fn zap_receipt_sender(plugin: Plugin<PluginState>) -> Result<(), anyho
                             continue;
                         };
                         let preimage_hex = bytes_to_hex(&<[u8; 32]>::from(preimage));
-                        let zap_receipt =
-                            nip57::ZapReceipt::new(bolt11, &zap_request).preimage(preimage_hex);
+                        let mut tags: Vec<Tag> = vec![
+                            Nip57Tag::Bolt11(bolt11).into(),
+                            Nip57Tag::Description(desc).into(),
+                            Nip57Tag::Preimage(preimage_hex).into(),
+                        ];
+                        for kind in ["e", "a", "p"] {
+                            if let Some(tag) =
+                                zap_request.tags.iter().find(|tag| tag.kind() == kind)
+                            {
+                                tags.push(tag.clone());
+                            }
+                        }
+                        tags.push(Nip57Tag::Sender(zap_request.pubkey).into());
 
-                        let zap_receipt = match zap_receipt.finalize_async(&keys).await {
+                        let zap_receipt = match EventBuilder::new(Kind::ZapReceipt, "")
+                            .tags(tags)
+                            .finalize_async(&keys)
+                            .await
+                        {
                             Ok(o) => o,
                             Err(e) => {
                                 log::warn!("Could not sign zap receipt:{e}");
