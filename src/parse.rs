@@ -33,7 +33,7 @@ pub fn get_startup_options(
     let listen_opt = plugin.option(&OPT_CLNADDRESS_LISTEN)?;
     let Some((listen_address_str, _listen_port_str)) = listen_opt.rsplit_once(':') else {
         return Err(anyhow!(
-            "`{}` is invalid, it should have one `:`",
+            "`{}` is invalid, expected `<host>:<port>`",
             OPT_CLNADDRESS_LISTEN.name()
         ));
     };
@@ -47,7 +47,7 @@ pub fn get_startup_options(
                 addr
             } else {
                 return Err(anyhow!(
-                    "`{}` should be a valid IP.",
+                    "`{}` should be a valid `<ip>:<port>`.",
                     OPT_CLNADDRESS_LISTEN.name()
                 ));
             }
