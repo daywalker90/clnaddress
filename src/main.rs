@@ -65,14 +65,24 @@ const OPT_CLNADDRESS_NOSTR_PRIVKEY_FILE: StringConfigOption = ConfigOption::new_
 const CLNADDRESS_USERS_FILENAME: &str = "users.json";
 const CLNADDRESS_PAYINDEX_FILENAME: &str = "payindex.json";
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    unsafe {
-        std::env::set_var(
-            "CLN_PLUGIN_LOG",
-            "cln_plugin=info,cln_rpc=info,clnaddress=debug,info",
-        );
-    };
+fn main() -> anyhow::Result<()> {
+    if std::env::var_os("CLN_PLUGIN_LOG").is_none() {
+        // SAFETY: Called at startup before any threads (including the Tokio runtime) are spawned.
+        unsafe {
+            std::env::set_var(
+                "CLN_PLUGIN_LOG",
+                "cln_plugin=info,cln_rpc=info,clnaddress=debug,info",
+            );
+        }
+    }
+
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(run())
+}
+
+async fn run() -> anyhow::Result<()> {
     let Some(configured_plugin) = cln_plugin::Builder::new(stdin(), stdout())
         .option(OPT_CLNADDRESS_LISTEN)
         .option(OPT_CLNADDRESS_BASE_URL)
