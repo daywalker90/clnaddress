@@ -1,25 +1,17 @@
 import asyncio
-import datetime
 import hashlib
-import inspect
 import json
 import logging
-import uuid
-from collections.abc import Awaitable, Callable
 from datetime import timedelta
-from typing import Any, Union
 
 import pytest
 import requests
 from nostr_sdk import (
     Client,
-    Event,
     EventBuilder,
     Filter,
     Keys,
     Kind,
-    NostrWalletConnectUri,
-    PublicKey,
     RelayUrl,
     ReqTarget,
     Tag,
@@ -30,94 +22,6 @@ from pyln.testing.utils import TIMEOUT, wait_for
 from util import get_plugin  # noqa: F401
 
 LOGGER = logging.getLogger(__name__)
-
-
-Action = Union[  # noqa: UP007
-    Callable[[], Awaitable[None]],
-    Callable[[], None],
-    Awaitable[None],
-]
-
-
-async def fetch_event_responses(
-    client: Client,
-    client_pubkey: PublicKey,
-    event_kind: int,
-    action: Action,
-    stop_after: int,
-    timeout: int = TIMEOUT,
-) -> tuple[list[Event], Any]:
-    events = []
-    response_filter = Filter().kind(Kind(event_kind)).pubkey(client_pubkey)
-    target = ReqTarget.auto([response_filter])
-
-    subscription_id = uuid.uuid4().hex
-    LOGGER.info(f"Subscribing with id {subscription_id} to {response_filter}")
-
-    await client.subscribe(target, subscription_id)
-
-    async def collect_events():
-        stream = client.notifications()
-
-        while len(events) < stop_after:
-            notification = await stream.next()
-
-            if notification.is_new_event():
-                event = notification.event
-                relay_url = notification.relay_url
-
-                LOGGER.info(f"Received new event from {relay_url}: {event.as_json()}")
-
-                events.append(event)
-
-    task = asyncio.create_task(collect_events())
-
-    await asyncio.sleep(1)
-
-    if inspect.iscoroutine(action):
-        action_result = await action
-    elif inspect.iscoroutinefunction(action):
-        action_result = await action()
-    elif callable(action):
-        action_result = await asyncio.to_thread(action)
-    else:
-        raise TypeError("action must be a callable or an awaitable")
-
-    try:
-        await asyncio.wait_for(task, timeout=timeout)
-    except asyncio.TimeoutError:
-        print(
-            f"Timeout reached after {timeout} seconds, collected {len(events)} events",
-        )
-    finally:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-
-        await client.unsubscribe_all()
-
-    assert len(events) == stop_after
-    return events, action_result
-
-
-async def fetch_info_event(
-    client: Client,
-    uri: NostrWalletConnectUri,
-) -> Event:
-    response_filter = Filter().kind(Kind(13194)).author(uri.public_key())
-    target = ReqTarget.auto([response_filter])
-    events = await client.fetch_events(target, timeout=timedelta(seconds=TIMEOUT))
-    start_time = datetime.now()
-    while len(events) < 1 and (datetime.now() - start_time) < timedelta(
-        seconds=TIMEOUT
-    ):
-        await asyncio.sleep(1)
-        events = await client.fetch_events(target, timeout=timedelta(seconds=1))
-    assert len(events) == 1
-
-    return events[0]
 
 
 def test_clnaddress(node_factory, get_plugin):  # noqa: F811
