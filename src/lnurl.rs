@@ -1,7 +1,7 @@
 use anyhow::anyhow;
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::{Query, State, rejection::QueryRejection},
     http::StatusCode,
     response::IntoResponse,
 };
@@ -76,9 +76,12 @@ fn build_callback_url(base_url: &url::Url, user: Option<&str>) -> Result<String,
 
 pub async fn get_invoice(
     maybe_user: Option<axum::extract::Path<String>>,
-    Query(params): Query<InvoiceQueryParams>,
+    params_result: Result<Query<InvoiceQueryParams>, QueryRejection>,
     State(state): State<PluginState>,
 ) -> Result<Json<LnurlpCallback>, axum::response::Response> {
+    let Query(params) =
+        params_result.map_err(|e| (StatusCode::OK, lnurl_error(&e.body_text())).into_response())?;
+
     validate_invoice_amount(
         params.amount,
         state.min_sendable_msat,

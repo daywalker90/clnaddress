@@ -247,7 +247,9 @@ def test_clnaddress(node_factory, get_plugin):  # noqa: F811
     assert response_invoice.json()["reason"] == "`amount` above maximum: 3001>3000"
 
     response_invoice = requests.get(callback)
-    assert response_invoice.status_code == 400
+    assert response_invoice.status_code == 200
+    assert response_invoice.json()["status"] == "ERROR"
+    assert "amount" in response_invoice.json()["reason"]
 
     l2.rpc.call("clnaddress-adduser", [69, False, 42])
     l2.rpc.call("clnaddress-deluser", [69])
