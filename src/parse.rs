@@ -96,7 +96,7 @@ pub fn get_startup_options(
         plugin_dir,
         base_url,
         nostr_zapper_keys,
-        payindex: 0,
+        payindex: None,
         listen_address,
     })
 }

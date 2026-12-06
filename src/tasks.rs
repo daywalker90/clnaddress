@@ -1,7 +1,10 @@
 use std::{fmt::Write, path::Path, time::Duration};
 
 use cln_plugin::Plugin;
-use cln_rpc::{ClnRpc, model::requests::WaitanyinvoiceRequest};
+use cln_rpc::{
+    ClnRpc,
+    model::requests::{ListinvoicesRequest, WaitanyinvoiceRequest},
+};
 use nostr::{
     event::{Event, EventBuilder, FinalizeEventAsync, Kind, Tag},
     nips::nip57::Nip57Tag,
@@ -14,7 +17,30 @@ use crate::{CLNADDRESS_PAYINDEX_FILENAME, structs::PluginState};
 pub async fn zap_receipt_sender(plugin: Plugin<PluginState>) -> Result<(), anyhow::Error> {
     let mut rpc = ClnRpc::new(&plugin.state().rpc_path).await?;
     let keys = plugin.state().nostr_zapper_keys.clone().unwrap();
-    let mut lastpay_index = plugin.state().payindex;
+    let mut lastpay_index = match plugin.state().payindex {
+        Some(idx) => idx,
+        None => {
+            let invoices = rpc
+                .call_typed(&ListinvoicesRequest {
+                    label: None,
+                    invstring: None,
+                    payment_hash: None,
+                    offer_id: None,
+                    index: None,
+                    start: None,
+                    limit: None,
+                })
+                .await?;
+            let current_max = invoices
+                .invoices
+                .iter()
+                .filter_map(|inv| inv.pay_index)
+                .max()
+                .unwrap_or(0);
+            save_payindex(&plugin.state().plugin_dir, current_max).await?;
+            current_max
+        }
+    };
     let mut backoff = Duration::from_secs(1);
     log::debug!("lastpay_index: {lastpay_index}");
     loop {
