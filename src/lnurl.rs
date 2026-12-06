@@ -257,23 +257,28 @@ pub fn verify_zap_request(
     let mut relays_tag = false;
     let mut big_p_tag = None;
     for tag in event.tags.as_slice() {
-        if let Ok(nip57tag) = Nip57Tag::parse(tag.clone()) {
-            match nip57tag {
-                Nip57Tag::Amount {
+        if tag.kind() == "amount" {
+            match Nip57Tag::parse(tag.clone()) {
+                Ok(Nip57Tag::Amount {
                     millisats,
                     bolt11: _,
-                } => {
+                }) => {
                     if amount != millisats {
                         return Err(anyhow!(
                             "Zap request amount does not match query amount: {amount}!={millisats}"
                         ));
                     }
                 }
-                Nip57Tag::Relays(relays) if !relays.is_empty() => {
-                    relays_tag = true;
-                }
-                _ => {}
+                _ => return Err(anyhow!("Invalid `amount` tag in Zap request")),
             }
+        } else if tag.kind() == "relays"
+            && tag
+                .as_slice()
+                .iter()
+                .skip(1)
+                .any(|r| nostr::types::RelayUrl::parse(r).is_ok())
+        {
+            relays_tag = true;
         }
         if let Some(single_letter_tag) = tag.single_letter_tag() {
             match single_letter_tag {

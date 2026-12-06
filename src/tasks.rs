@@ -72,13 +72,23 @@ pub async fn zap_receipt_sender(plugin: Plugin<PluginState>) -> Result<(), anyho
                             .authenticator(SignerAuthenticator::new(keys.clone()))
                             .build();
 
-                        for tag in zap_request.tags {
-                            if let Ok(Nip57Tag::Relays(relay_urls)) = Nip57Tag::parse(tag) {
-                                for relay_url in relay_urls.iter().take(10) {
-                                    if let Err(e) = client.add_relay(relay_url).await {
-                                        log::warn!(
-                                            "Could not add relay {relay_url} to client: {e}"
-                                        );
+                        let mut added_relays = 0usize;
+                        for tag in zap_request.tags.as_slice() {
+                            if tag.kind() == "relays" {
+                                for raw_url in tag.as_slice().iter().skip(1) {
+                                    if added_relays >= 10 {
+                                        break;
+                                    }
+                                    match nostr::types::RelayUrl::parse(raw_url) {
+                                        Ok(relay_url) => match client.add_relay(&relay_url).await {
+                                            Ok(_) => added_relays += 1,
+                                            Err(e) => log::warn!(
+                                                "Could not add relay {relay_url} to client: {e}"
+                                            ),
+                                        },
+                                        Err(e) => log::warn!(
+                                            "Ignoring invalid relay URL `{raw_url}` in zap request: {e}"
+                                        ),
                                     }
                                 }
                             }
