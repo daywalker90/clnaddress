@@ -212,17 +212,14 @@ pub async fn user_list(
                 }
             }
         }
-        serde_json::Value::Object(map) => {
-            let user_val = map
-                .get("user")
-                .ok_or_else(|| anyhow!("`user` field not found in object"))?;
-            match user_val {
-                serde_json::Value::Number(number) => Some(number.to_string()),
-                serde_json::Value::String(s) => Some(s.to_owned()),
-                _ => return Err(anyhow!("`user` field has invalid type")),
-            }
-        }
+        serde_json::Value::Object(map) => match map.get("user") {
+            None | Some(serde_json::Value::Null) => None,
+            Some(serde_json::Value::Number(number)) => Some(number.to_string()),
+            Some(serde_json::Value::String(s)) => Some(s.to_owned()),
+            Some(_) => return Err(anyhow!("`user` field has invalid type")),
+        },
         serde_json::Value::Number(n) => Some(n.to_string()),
+        serde_json::Value::Null => None,
         _ => return Err(anyhow!("Not a valid input type")),
     };
 
