@@ -56,7 +56,7 @@ const OPT_CLNADDRESS_BASE_URL: StringConfigOption = ConfigOption::new_str_no_def
 );
 const OPT_CLNADDRESS_NOSTR_PRIVKEY: StringConfigOption = ConfigOption::new_str_no_default(
     "clnaddress-nostr-privkey",
-    "Nostr private key for zap receipts",
+    "Deprecated: Nostr private key for zap receipts. Use clnaddress-nostr-privkey-file instead.",
 );
 const OPT_CLNADDRESS_NOSTR_PRIVKEY_FILE: StringConfigOption = ConfigOption::new_str_no_default(
     "clnaddress-nostr-privkey-file",
