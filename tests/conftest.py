@@ -47,3 +47,4 @@ def nostr_relay(worker_id, node_factory):
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
+        shutil.rmtree(temp_dir, ignore_errors=True)
