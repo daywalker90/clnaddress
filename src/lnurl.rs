@@ -252,6 +252,7 @@ pub fn verify_zap_request(
         return Err(anyhow!("Zap request MUST have tags"));
     }
 
+    let mut a_tag = false;
     let mut e_tag = false;
     let mut p_tag = false;
     let mut relays_tag = false;
@@ -283,28 +284,37 @@ pub fn verify_zap_request(
         if let Some(single_letter_tag) = tag.single_letter_tag() {
             match single_letter_tag {
                 SingleLetterTag::LOWERCASE_A => {
+                    if a_tag {
+                        return Err(anyhow!("Zap request MUST have 0 or 1 `a` tags"));
+                    }
                     let coord = tag.content().ok_or(anyhow!("Missing value in `a` tag"))?;
-                    let parts: Vec<&str> = coord.split(':').collect();
-                    if parts.len() < 2 || parts.len() > 3 {
+                    let parts: Vec<&str> = coord.splitn(3, ':').collect();
+                    if parts.len() < 2 {
                         return Err(anyhow!("Invalid `a` tag format"));
                     }
-                    let kind = parts[0]
+                    parts[0]
                         .parse::<u16>()
                         .map_err(|_| anyhow!("Invalid kind"))?;
-                    Kind::from_u16(kind);
                     nostr::key::PublicKey::from_hex(parts[1])
                         .map_err(|_| anyhow!("Invalid pubkey"))?;
+                    a_tag = true;
                 }
                 SingleLetterTag::LOWERCASE_E => {
                     if e_tag {
                         return Err(anyhow!("Zap request MUST have 0 or 1 e tags"));
                     }
+                    let event_id = tag.content().ok_or(anyhow!("Missing value in `e` tag"))?;
+                    nostr::event::EventId::from_hex(event_id)
+                        .map_err(|_| anyhow!("Invalid event id in `e` tag"))?;
                     e_tag = true;
                 }
                 SingleLetterTag::LOWERCASE_P => {
                     if p_tag {
                         return Err(anyhow!("Zap request MUST have only one p tag"));
                     }
+                    let key = tag.content().ok_or(anyhow!("Missing value in `p` tag"))?;
+                    nostr::key::PublicKey::from_hex(key)
+                        .map_err(|_| anyhow!("Invalid pubkey in `p` tag"))?;
                     p_tag = true;
                 }
                 SingleLetterTag::UPPERCASE_P => {
