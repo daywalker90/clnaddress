@@ -14,9 +14,12 @@
 </table>
 
 # clnaddress
-A [CLN](https://github.com/ElementsProject/lightning) plugin that runs an lnurl server so you can receive via lnurl ([LUD-06](https://github.com/lnurl/luds/blob/luds/06.md)) or ln-addresses ([LUD-16](https://github.com/lnurl/luds/blob/luds/16.md)) with optional Zap ([NIP-57](https://github.com/nostr-protocol/nips/blob/master/57.md)) support.
 
-Check out [payany](https://github.com/daywalker90/payany) if you want to be able to *pay* to an LNURL or ln-address from the CLI.
+`clnaddress` is a [CLN](https://github.com/ElementsProject/lightning) plugin that runs an LNURL server.
+It lets you receive payments via LNURL ([LUD-06](https://github.com/lnurl/luds/blob/luds/06.md)) or Lightning addresses ([LUD-16](https://github.com/lnurl/luds/blob/luds/16.md)).
+It also supports Nostr zaps ([NIP-57](https://github.com/nostr-protocol/nips/blob/master/57.md)).
+
+To *pay* an LNURL or Lightning address from the CLI, see [payany](https://github.com/daywalker90/payany).
 
 
 * [Installation](#installation)
@@ -26,89 +29,101 @@ Check out [payany](https://github.com/daywalker90/payany) if you want to be able
 * [Documentation](#documentation)
 
 # Installation
-For general plugin installation instructions see the plugins repo [README.md](https://github.com/lightningd/plugins/blob/master/README.md#Installation)
 
-Release binaries for
-* x86_64-linux
-* armv7-linux (Raspberry Pi 32bit)
-* aarch64-linux (Raspberry Pi 64bit)
-* universal-apple-darwin (macOS)
+For general instructions on installing CLN plugins, see the plugins repository [README.md](https://github.com/lightningd/plugins/blob/master/README.md#Installation).
 
-can be found on the [release](https://github.com/daywalker90/clnaddress/releases) page. If you are unsure about your architecture you can run ``uname -m``.
+Download release binaries from the [release](https://github.com/daywalker90/clnaddress/releases) page for these platforms:
+* `x86_64-linux`
+* `armv7-linux` (Raspberry Pi 32-bit)
+* `aarch64-linux` (Raspberry Pi 64-bit)
+* `universal-apple-darwin` (macOS)
+
+To check your system architecture, run `uname -m`.
 
 # Building
-You can build the plugin yourself instead of using the release binaries.
-First clone the repo:
+
+You can build the plugin from source instead of using release binaries.
+
+First, clone the repository:
 
 ```
 git clone https://github.com/daywalker90/clnaddress.git
 ```
 
-Install a recent rust version ([rustup](https://rustup.rs/) is recommended) and in the ``clnaddress`` folder run:
+Install a recent Rust toolchain. We recommend [rustup](https://rustup.rs/).
+Then open the `clnaddress` directory and run:
 
 ```
 cargo build --release
 ```
 
-After that the binary will be here: ``target/release/clnaddress``
+The compiled binary is at `target/release/clnaddress`.
 
-Note: The release workflow builds binaries with the ``optimized`` profile (``cargo build --profile optimized --locked --target <target>``). It combines macOS universal binaries with ``lipo``.
+Note: The release workflow builds binaries with the `optimized` profile (`cargo build --profile optimized --locked --target <target>`). It combines macOS universal binaries with `lipo`.
 
 
 # Options
-- ``clnaddress-min-receivable``: Minimum receivable amount in msat, defaults to ``0`` (any amount allowed)
-- ``clnaddress-max-receivable``: Maximum receivable amount in msat, defaults to ``100000000000``
-- ``clnaddress-description``: Description shown in wallets, defaults to ``Thank you :)``
-- ``clnaddress-listen``: Listen address for the LNURL web server. Use ``[::]:9797`` to bind to everything. Defaults to ``localhost:9797``
-- ``clnaddress-base-url``: Base URL of your lnaddress service, e.g. ``https://sub.domain.org/path/``. You must set this option (no default).
-- ``clnaddress-nostr-privkey``: Nostr private key for signing zap receipts, no default and optional, but required for zap support. It is recommended to create another key for this and not use your usual nostr key. Deprecated: on startup the key is automatically stored in a file (``<lightning_dir>/clnaddress/nostr-secret-key``) with ``chmod 600`` permissions, so you can remove this option and the plugin keeps reading the key from the file.
-- ``clnaddress-nostr-privkey-file``: Path to a file containing the Nostr private key for signing zap receipts (preferred over ``clnaddress-nostr-privkey``). Use this to avoid exposing the key in your config file and via ``listconfigs``. Restrict permissions on the file, e.g. ``chmod 600``. When both options are set, the file takes precedence and ``clnaddress-nostr-privkey`` is ignored.
+
+- `clnaddress-min-receivable`: Minimum receivable amount in msat. Default: `0` (allows any amount).
+- `clnaddress-max-receivable`: Maximum receivable amount in msat. Default: `100000000000`.
+- `clnaddress-description`: Description shown in wallets. Default: `Thank you :)`.
+- `clnaddress-listen`: Listen address for the LNURL web server. Use `[::]:9797` to listen on all interfaces. Default: `localhost:9797`.
+- `clnaddress-base-url`: Base URL of your Lightning address service, for example `https://sub.domain.org/path/`. Required (no default).
+- `clnaddress-nostr-privkey`: Deprecated. Nostr private key that signs zap receipts. Optional (no default). You need a Nostr private key for zap support. Create a separate key instead of using your main Nostr key. At startup, the plugin saves this key to `<lightning_dir>/clnaddress/nostr-secret-key` with `chmod 600` permissions. You can then remove this option, and the plugin reads the key from that file.
+- `clnaddress-nostr-privkey-file`: Path to a file that holds the Nostr private key for signing zap receipts. Use this option instead of `clnaddress-nostr-privkey` so the key does not appear in your configuration file or in `listconfigs`. Restrict permissions on the file, for example with `chmod 600`. If you set both options, the plugin uses this file and ignores `clnaddress-nostr-privkey`.
 
 # Methods
-* **clnaddress-adduser** *user* [*is_email*] [*description*]
-     * adds a user for your ln-address server
-     * ***user***: username part of the lightning address
-     * ***is_email***: optional boolean if the lightning address is also an email, which would change the metadata slightly, defaults to ``false``
-     * ***description***: optional user-specific description, defaults to the description from the ``clnaddress-description`` option
-* **clnaddress-deluser** *user*
-     * deletes a previously added user
-     * ***user***: username part of the lightning address
-* **clnaddress-listuser** [*user*]
-     * lists previously added user(s)
-     * ***user***: optional username part of the lightning address
+
+* **`clnaddress-adduser`** `user` [`is_email`] [`description`]
+  * Adds or updates a user on your Lightning address server.
+  * `user`: Username part of the Lightning address.
+  * `is_email`: Optional boolean. Set to `true` if the Lightning address is also an email address. When `true`, the metadata uses `text/email` instead of `text/identifier`. Default: `false`.
+  * `description`: Optional description for this user. Defaults to the value of `clnaddress-description`.
+* **`clnaddress-deluser`** `user`
+  * Deletes an existing user.
+  * `user`: Username part of the Lightning address.
+* **`clnaddress-listuser`** [`user`]
+  * Lists existing users and their settings.
+  * `user`: Optional username part of the Lightning address. Omit this parameter to list all users.
 
 # Documentation
 
 ### Reverse Proxy
-For any of this to work you must configure your reverse proxy to point to the lnurl web server hosted under ``clnaddress-listen``
 
-With ``nginx``:
+Configure your reverse proxy to forward requests to the LNURL web server at `clnaddress-listen`.
 
-For LNURL you can choose any location e.g. ``lnurl``:
+Example for `nginx`:
+
+For LNURL, choose any location path, for example `/lnurl/`:
 ```
 location /lnurl/ {
         proxy_pass http://localhost:9797/;
         add_header 'Access-Control-Allow-Origin' '*';
 }
 ```
-To support all ln-address users you add another location like this:
+To support all Lightning address users, add this location block:
 ```
 location ~* ^/\.well-known/lnurlp/([^/]+)$ {
         proxy_pass http://localhost:9797;
         add_header 'Access-Control-Allow-Origin' '*';
 }
 ```
-Make sure to use the correct ``proxy_pass`` address, usually it's just ``http://`` + ``clnaddress-listen`` + ``/``
+Make sure you use the correct `proxy_pass` address. Usually, this is `http://` + `clnaddress-listen` + `/`.
 
-Rate limiting, request timeouts and similar DoS protection are expected to be handled by your reverse proxy (e.g. with ``limit_req`` and the various ``*_timeout`` directives in nginx).
+Configure rate limiting, request timeouts, and other DoS protections in your reverse proxy. In `nginx`, use `limit_req` and the `*_timeout` directives.
 
 ### LNURL
-Your LNURL gets printed to log on plugin start, watch out for the line starting with ``LNURL:``
+
+At startup, the plugin logs your LNURL. Look for the log line that starts with `LNURL:`.
 
 ### LN-Addresses
-``clnaddress`` supports multiple ln-addresses at the same time and you can add or remove users with the ``clnaddress-adduser`` and ``clnaddress-deluser`` methods.
+
+`clnaddress` supports multiple Lightning addresses at the same time. Use `clnaddress-adduser` and `clnaddress-deluser` to add or remove users.
 
 ### Nostr
-To send zap receipts, set a Nostr private key to sign them. It is recommended to create another key for this and not use your usual nostr key. Point ``clnaddress-nostr-privkey-file`` at a file (permissions ``chmod 600``) containing the key so it is not exposed in the config or ``listconfigs``. If you only set the deprecated ``clnaddress-nostr-privkey`` option, the key is automatically migrated to ``<lightning_dir>/clnaddress/nostr-secret-key`` on startup, so you can remove the option afterwards without losing zap support.
+
+To send zap receipts, configure a Nostr private key to sign them. Create a separate key instead of using your main Nostr key. Set `clnaddress-nostr-privkey-file` to a file with `chmod 600` permissions that holds the key. This keeps the key out of your configuration file and `listconfigs`.
+
+If you set only the deprecated `clnaddress-nostr-privkey` option, the plugin saves the key to `<lightning_dir>/clnaddress/nostr-secret-key` at startup. You can then remove `clnaddress-nostr-privkey` and keep zap support.
 
 
