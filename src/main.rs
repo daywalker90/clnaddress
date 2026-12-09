@@ -52,15 +52,15 @@ const OPT_CLNADDRESS_LISTEN: DefaultStringConfigOption = ConfigOption::new_str_w
 );
 const OPT_CLNADDRESS_BASE_URL: StringConfigOption = ConfigOption::new_str_no_default(
     "clnaddress-base-url",
-    "Base URL of your lnaddress service, e.g. https://sub.domain.org/path/",
+    "Base URL of your Lightning address service, for example https://sub.domain.org/path/",
 );
 const OPT_CLNADDRESS_NOSTR_PRIVKEY: StringConfigOption = ConfigOption::new_str_no_default(
     "clnaddress-nostr-privkey",
-    "Deprecated: Nostr private key for zap receipts. Use clnaddress-nostr-privkey-file instead.",
+    "Deprecated: Nostr private key for zap receipts. Use `clnaddress-nostr-privkey-file` instead.",
 );
 const OPT_CLNADDRESS_NOSTR_PRIVKEY_FILE: StringConfigOption = ConfigOption::new_str_no_default(
     "clnaddress-nostr-privkey-file",
-    "Path to a file containing the Nostr private key for zap receipts, preferred over clnaddress-nostr-privkey",
+    "Path to a file with the Nostr private key for zap receipts. Use this instead of `clnaddress-nostr-privkey`.",
 );
 const CLNADDRESS_USERS_FILENAME: &str = "users.json";
 const CLNADDRESS_PAYINDEX_FILENAME: &str = "payindex.json";
@@ -93,19 +93,17 @@ async fn run() -> anyhow::Result<()> {
         .option(OPT_CLNADDRESS_NOSTR_PRIVKEY_FILE)
         .rpcmethod_from_builder(
             RpcMethodBuilder::new("clnaddress-adduser", user_add)
-                .description("Add a user with optional metadata to create a ln address")
+                .description("Add or update a user with optional metadata for a Lightning address")
                 .usage("user [is_email] [description]"),
         )
         .rpcmethod_from_builder(
             RpcMethodBuilder::new("clnaddress-deluser", user_del)
-                .description("Remove a user previously created by clnaddress-adduser")
+                .description("Delete a user added with `clnaddress-adduser`")
                 .usage("user"),
         )
         .rpcmethod_from_builder(
             RpcMethodBuilder::new("clnaddress-listuser", user_list)
-                .description(
-                    "List all users and their settings or just the settings of the user specified",
-                )
+                .description("List all users and their settings, or list one user")
                 .usage("[user]"),
         )
         .dynamic()
