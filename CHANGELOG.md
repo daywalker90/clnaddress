@@ -1,5 +1,39 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- Raise MSRV to 1.95 and update dependencies.
+- Check usernames in `clnaddress-adduser`. Allow only ASCII letters, digits, `-`, `_`, `.`, and `+`. Reject empty strings, `.`, and `..`.
+- Build LNURL callback URLs with path segments.
+- Reject unknown named parameters and extra positional arguments in user RPC methods (`clnaddress-adduser`, `clnaddress-deluser`, `clnaddress-listuser`).
+- Initialize `payindex.json` from the highest current `pay_index` on first start instead of replaying all past paid invoices from `0`.
+- Mark `clnaddress-nostr-privkey` as deprecated in its help text.
+
+### Fixed
+- Encode the `preimage` tag in NIP-57 zap receipts as raw 64-character lowercase hex instead of a JSON-quoted string.
+- Check that the user exists before creating an invoice for a NIP-57 zap request.
+- Keep the raw `nostr` query JSON unchanged for the invoice `description_hash` and the `description` tag in zap receipts.
+- Reject invalid `amount` tags in NIP-57 zap requests.
+- Allow at most one `a` tag in NIP-57 zap requests. Allow `:` in NIP-33 `d` identifiers.
+- Check hex pubkeys and event IDs in `p` and `e` tags of NIP-57 zap requests.
+- Check event kind `9734` and the event signature before publishing a zap receipt.
+- Parse relay URLs in zap requests one by one so one invalid URL does not drop valid relays.
+- Skip the publish task when a zap request has no valid relays.
+- Return LUD-06 JSON errors (`{"status":"ERROR","reason":...}`) with HTTP 200 for missing or invalid invoice query parameters instead of HTTP 400 plain text.
+- Accept `{}` and `null` in `clnaddress-listuser` to list all users.
+- Accept `null` for optional arguments in `clnaddress-adduser`.
+- Reconnect the CLN RPC client with exponential backoff (1s to 30s) when `waitanyinvoice` fails, instead of retrying immediately.
+- Hold the users lock while saving `users.json`. Update in-memory state only after the disk write succeeds.
+- Disable the plugin cleanly on startup when reading or parsing config files fails, instead of crashing or using an empty user list.
+- Keep user-set `CLN_PLUGIN_LOG` values instead of overwriting them. Set the default before starting the Tokio runtime.
+- Improve parse error messages for `clnaddress-listen`.
+- Fix the IPv6 listen example (`[::]:9797`), nginx `proxy_pass` example, release build note, and typos in `README.md` and help text.
+
+### Security
+- Check the legacy `clnaddress-nostr-privkey` value before migrating it to `nostr-secret-key`. Invalid keys can no longer overwrite an existing key file.
+- Create `nostr-secret-key` with `0600` permissions when writing the migrated key.
+
 ## [0.1.6] - 2026-10-22
 
 ### Changed
