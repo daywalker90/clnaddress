@@ -1,9 +1,9 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.7] - 2026-12-10
 
 ### Changed
-- Raise MSRV to 1.95 and update dependencies.
+- Raise MSRV to 1.95 and update dependencies, including `cln-rpc` 0.8 and `cln-plugin` 0.8.
 - Check usernames in `clnaddress-adduser`. Allow only ASCII letters, digits, `-`, `_`, `.`, and `+`. Reject empty strings, `.`, and `..`.
 - Build LNURL callback URLs with path segments.
 - Reject unknown named parameters and extra positional arguments in user RPC methods (`clnaddress-adduser`, `clnaddress-deluser`, `clnaddress-listuser`).
